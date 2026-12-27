@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Trip planner",
+    "slug": "trip-planner",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "runtimeVersion": { "policy": "sdkVersion" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.chuahsengyew.tripplanner",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos of receipts and tickets for your trip.",
+        "NSPhotoLibraryUsageDescription": "Attach photos of receipts and tickets to your trip.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.chuahsengyew.tripplanner",
+      "permissions": ["android.permission.CAMERA"],
+      "adaptiveIcon": { "backgroundColor": "#17459e", "foregroundImage": "./assets/android-icon-foreground.png" }
+    },
+    "plugins": ["expo-sharing"]
+  }
+}

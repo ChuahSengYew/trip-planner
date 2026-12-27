@@ -1,0 +1,20 @@
+{
+  "name": "trip-planner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node tests/bridge.mjs && node tests/e2e.mjs",
+    "web": "node scripts/build.mjs && npx --yes serve dist/web",
+    "mobile": "npm --prefix mobile start"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "ajv": "^8.21.0",
+    "ajv-formats": "^3.0.1",
+    "playwright": "^1.63.0"
+  }
+}

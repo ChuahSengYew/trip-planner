@@ -1,0 +1,37 @@
+name: Expo Go
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: expo-go
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+    steps:
+      - id: linked
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -n "$EXPO_TOKEN" ] && [ -n "$EAS_PROJECT_ID" ]; then echo "yes=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Not published. Add EXPO_TOKEN and EAS_PROJECT_ID first (docs/EXPO_GO.md)."; fi
+      - if: steps.linked.outputs.yes
+        uses: actions/checkout@v5
+      - if: steps.linked.outputs.yes
+        uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - if: steps.linked.outputs.yes
+        uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - if: steps.linked.outputs.yes
+        run: npm ci
+        working-directory: mobile
+      - if: steps.linked.outputs.yes
+        run: eas update --branch preview --platform ios --environment preview --message "$GITHUB_SHA" --non-interactive
+        working-directory: mobile
