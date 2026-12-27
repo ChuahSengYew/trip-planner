@@ -73,6 +73,41 @@ const receiptShows = page => page.waitForFunction(() => document.querySelector('
   console.log('ok  website works offline, keeps photos, exports valid JSON');
 }
 
+// ---- one calendar picks both ends of a range
+{
+  const { page, errors } = await open();
+  await page.goto(base + '/trip-planner.html');
+  await page.click('text=Start a trip');
+  await page.fill('#f-name', 'Range');
+  await page.click('#cal-n');
+  const month = (await page.getAttribute('.cg button', 'id')).slice(2, 9);
+  const day = n => page.click(`#c-${month}-${n}`);
+  await day('20');
+  await page.click('[data-a=save]');
+  assert.equal(await page.isVisible('#ferr'), true, 'a half-made choice cannot be saved');
+  await day('12'); // before the first day: starts again from here
+  await day('15');
+  assert.equal(await page.locator('.cal').count(), 0, 'closes once both days are picked');
+  assert.match(await page.innerText('#f-start'), /4 days/);
+  await page.click('[data-a=save]');
+  await page.waitForSelector('#days');
+  assert.deepEqual(await page.$$eval('#days button', b => b.map(x => x.id.slice(2))), ['12', '13', '14', '15'].map(d => `${month}-${d}`));
+  await page.click('#n-flights');
+  await page.click('[data-a="stay:"]');
+  await page.fill('#f-name', 'Hotel');
+  await page.click('#f-pd');
+  await day('13');
+  await page.click('#f-pd'); // closing early puts the old dates back
+  assert.match(await page.innerText('#f-pd'), /3 nights/);
+  await page.click('#f-pd');
+  await day('13');
+  await day('14');
+  await page.click('[data-a=save]');
+  await page.waitForSelector('text=1 night.');
+  assert.deepEqual(errors, []);
+  console.log('ok  one calendar picks trip and accommodation dates');
+}
+
 // ---- native shells: the three ways a shell can expose its message port
 for (const shell of ['ReactNativeWebView', 'TripNative', 'webkit']) {
   const disk = { items: null, photos: {}, shared: [], copied: '' };
