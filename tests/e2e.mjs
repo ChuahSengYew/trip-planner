@@ -9,11 +9,14 @@ import { chromium } from 'playwright';
 
 const root = new URL('..', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+let release = ''; // set to serve a newer build of the website
 const server = createServer(async (q, s) => {
   try {
     const p = new URL(q.url, 'http://x').pathname;
     const f = join(root, 'dist', p.endsWith('/') ? p + 'index.html' : p);
-    const b = await readFile(f);
+    let b = await readFile(f);
+    if (release && p.endsWith('/sw.js')) b = String(b).replace(/trips-\w+/, `trips-${release}`);
+    if (release && p.endsWith('/app.css')) b = `${b}\n:root{--release:${release}}`;
     s.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream' }).end(b);
   } catch { s.writeHead(404).end(); }
 }).listen(0);
@@ -71,6 +74,40 @@ const receiptShows = page => page.waitForFunction(() => document.querySelector('
   assert.equal(Object.keys(json.photos).length, 1);
   assert.deepEqual(errors, []);
   console.log('ok  website works offline, keeps photos, exports valid JSON');
+}
+
+// ---- an installed website updates itself, but never while something is being typed
+{
+  const { page, errors } = await open();
+  const running = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--release'));
+  await page.goto(base + '/web/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.reload();
+  await page.click('text=Try a sample trip');
+  await page.waitForTimeout(800);
+  release = 'r2';
+  await page.reload(); // one opening is enough
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--release') === 'r2');
+  await page.waitForSelector('#list li');
+  await page.click('#n-files');
+  await page.click('[data-a=update]');
+  await page.waitForSelector('text=You have the latest version.');
+  await page.click('#n-plan');
+  await page.click('[data-a="event:"]');
+  await page.fill('#f-title', 'Half typed');
+  release = 'r3';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForSelector('text=A new version is ready.');
+  assert.equal(await page.inputValue('#f-title'), 'Half typed');
+  assert.equal(await running(), 'r2');
+  await page.click('[data-a=save]');
+  await page.waitForTimeout(900);
+  await page.reload();
+  await page.waitForSelector('text=Half typed');
+  assert.equal(await running(), 'r3');
+  release = '';
+  assert.deepEqual(errors, []);
+  console.log('ok  installed website updates itself and keeps what you are typing');
 }
 
 // ---- one calendar picks both ends of a range

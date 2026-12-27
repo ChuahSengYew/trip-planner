@@ -71,8 +71,8 @@ async function goLocal(){try{await Store.open();S=JSON.parse(await Store.loadIte
   catch(e){$('main').innerHTML='<p class="err">This browser is blocking storage, so trips can’t be saved. Turn off Private Browsing and reopen the app.</p>';return}
   mode='local';ready=true;status();render()}
 
-function toast(m,u){const t=$('toast');t.innerHTML=`<span>${esc(m)}</span>${u?'<button data-a="undo">Undo</button>':''}`;t.hidden=false;
-  const d=[...document.querySelectorAll('dialog[open]')].pop();(d||document.body).append(t);clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},u?7000:4500)}
+function toast(m,u,act,label){const t=$('toast');t.innerHTML=`<span>${esc(m)}</span>${u?'<button data-a="undo">Undo</button>':act?`<button data-a="${act}">${label}</button>`:''}`;t.hidden=false;
+  const d=[...document.querySelectorAll('dialog[open]')].pop();(d||document.body).append(t);clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},act?20000:u?7000:4500)}
 
 // ---------- schedule logic ----------
 const renum=l=>l.forEach((e,i)=>{if(e.n!==i)e.n=i});
@@ -161,7 +161,7 @@ function vFiles(){return `${T()?`<h2>Export this trip</h2><p class="row" style="
   ${T()?`<label class="c"><input type="checkbox" id="incl"${U.noctx?'':' checked'}><span>Include my current plan so the AI can build on it. Tickets, contacts, booking references and expenses are left out.</span></label>`:''}
   <p class="row"><button data-a="prompt">Copy prompt</button></p></section>
   <section><h2>Load JSON</h2><label class="f" for="paste">Paste the AI’s answer<textarea id="paste" style="min-height:130px" spellcheck="false" placeholder='{ "trip": { … }, "days": [ … ] }'>${esc(U.paste)}</textarea></label>
-  <p class="row" style="margin-top:10px"><button data-a="check">Check pasted JSON</button><button data-a="file">Choose a file</button></p><div id="chk" aria-live="polite">${CHECK?chk():''}</div></section>`}
+  <p class="row" style="margin-top:10px"><button data-a="check">Check pasted JSON</button><button data-a="file">Choose a file</button></p><div id="chk" aria-live="polite">${CHECK?chk():''}</div></section>${website?'<section><h2>App updates</h2><p>New versions install by themselves when you open the app online.</p><p class="row" style="margin-top:10px"><button data-a="update">Check for updates</button></p></section>':''}`}
 function chk(){if(CHECK.err)return `<p class="err" style="margin-top:12px">${esc(CHECK.err)}</p>`;const j=CHECK.j,n=j.days.reduce((a,d)=>a+d.events.length,0);
   return `<div class="tools"><h3>${esc(j.trip.name)}</h3><p>Days: ${j.days.length}. Events: ${n}. Flights: ${j.flights.length}. Accommodation: ${j.stays.length}. Expenses: ${j.expenses.length}. Buddies: ${j.buddies.length}.</p>${CHECK.warn.length?`<ul class="m" style="margin-top:6px">${CHECK.warn.slice(0,6).map(w=>`<li>${esc(w)}</li>`).join('')}${CHECK.warn.length>6?`<li>and ${CHECK.warn.length-6} more</li>`:''}</ul>`:''}
   <p class="row" style="margin-top:10px"><button class="p" data-a="load:new">Load as new trip</button>${T()?'<button data-a="load:replace">Replace this trip</button><button data-a="load:add">Add to this trip</button>':''}</p></div>`}
@@ -399,6 +399,8 @@ const A={
   cal(a,b){if(F.cal){calUndo();F.cal=null}else F.cal={a,b,m:(isD(get(a))?get(a):today()).slice(0,7)};drawCal('f-'+a)},
   calm(n){F.cal.m=monthOf(F.cal.m,+n);drawCal()},
   cald(d){const c=F.cal,A=get(c.a);if(c.old&&d>=A){set(c.b,d);c.old=null;F.cal=null;return drawCal('f-'+c.a)}c.old??=[A,get(c.b)];set(c.a,d);set(c.b,'');drawCal('c-'+d)},
+  async reload(){if(F)return toast('Save or close this form first.',false,'reload','Update now');await flush();location.reload()},
+  async update(){if(fresh)return location.reload();toast('Checking…');if(!await checkUpdate())return toast('Could not check. Make sure you are online.');if(!reg.installing&&!reg.waiting&&!fresh)toast('You have the latest version.')},
   altdel(j){F.D.alts.splice(j,1);draw()},
   fwho(p,i){const w=get(p);set(p,!i?[]:w.includes(i)?w.filter(x=>x!==i):[...w,i]);draw()},
   sh(i,d){F.D.shares[i]=Math.max(0,(F.D.shares[i]||0)+ +d);const a=document.activeElement?.id;$('sh').innerHTML=shF();if(a)$(a)?.focus()},
@@ -433,6 +435,17 @@ async function start(d){
   mode='db';status();
   db.collection('items').onSnapshot(s=>{remote(s);if(ready)clearTimeout(w);back()},e=>{clearTimeout(w);failed=e.code;ready=ready||!!all('trip').length;status();$('main').insertAdjacentHTML('afterbegin','<p class="err">The connection to your saved trips was lost. Reload the page before making changes.</p>')});
 }
-if('serviceWorker'in navigator&&document.querySelector('link[rel=manifest]'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+// Installed website: fetch new versions whenever the app opens or comes back, then switch to them.
+let reg=null,fresh=false;
+const website='serviceWorker'in navigator&&!!document.querySelector('link[rel=manifest]');
+const editing=()=>!!F||dirty.size>0||busy.size>0||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');
+function switchOver(){if(!fresh)return;if(editing())toast('A new version is ready.',false,'reload','Update now');else location.reload()}
+async function checkUpdate(){if(!reg||!navigator.onLine)return false;try{await reg.update();return true}catch{return false}}
+if(website){
+  const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!fresh){fresh=true;switchOver()}});
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(x=>{reg=x}).catch(()=>{}));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)fresh?switchOver():checkUpdate()});
+}
 hot?.ready?hot.ready(start):start(hot?.data??{});
 }
